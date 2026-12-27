@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>CollabDocs - Editor</title>
+  <style>
+    body { font-family: sans-serif; max-width: 700px; margin: 40px auto; padding: 0 16px; }
+    textarea { width: 100%; height: 300px; padding: 8px; box-sizing: border-box; font-size: 1em; }
+    #status { color: green; margin-left: 8px; }
+    #error { color: #b00020; margin-left: 8px; }
+    #conflict { display: none; }
+    .warning { background: #fff4c2; border: 1px solid #e0c040; padding: 10px; margin: 12px 0; }
+    #latest { background: #f4f4f4; }
+  </style>
+</head>
+<body>
+  <a href="/">&larr; Back to documents</a>
+  <h1 id="title">Loading...</h1>
+
+  <label for="content">Your text</label>
+  <textarea id="content" dir="auto"></textarea>
+  <p>
+    <button id="save">Save</button>
+    <span id="status"></span>
+    <span id="error"></span>
+  </p>
+
+  <div id="conflict">
+    <div class="warning">
+      This document was changed by someone else. Your text was NOT saved.
+      Copy what you need, then load the latest version.
+      <button id="load-latest">Load latest version</button>
+    </div>
+    <label for="latest">Latest saved version</label>
+    <textarea id="latest" dir="auto" readonly></textarea>
+  </div>
+
+  <script>
+    const id = new URLSearchParams(location.search).get("id");
+    // The version this editor last loaded or saved; sent with every save
+    let version = null;
+    // The newest document returned by a 409, until the user loads it
+    let latest = null;
+
+    async function loadDocument() {
+      const res = await fetch("/api/documents/" + id);
+      if (!res.ok) {
+        document.getElementById("title").textContent =
+          res.status === 503 ? "Server unavailable" : "Document not found";
+        document.getElementById("content").disabled = true;
+        document.getElementById("save").disabled = true;
+        return;
+      }
+      const doc = await res.json();
+      document.title = doc.title + " - CollabDocs";
+      document.getElementById("title").textContent = doc.title;
+      document.getElementById("content").value = doc.content;
+      version = doc.version;
+    }
+
+    function showMessage(elementId, text) {
+      document.getElementById("status").textContent = "";
+      document.getElementById("error").textContent = "";
+      document.getElementById(elementId).textContent = text;
+    }
+
+    document.getElementById("save").addEventListener("click", async () => {
+      const content = document.getElementById("content").value;
+      const res = await fetch("/api/documents/" + id, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content, version }),
+      });
+
+      if (res.ok) {
+        const doc = await res.json();
+        version = doc.version;
+        showMessage("status", "Saved");
+        setTimeout(() => (document.getElementById("status").textContent = ""), 2000);
+      } else if (res.status === 409) {
+        // Someone else saved first: keep the user's text and show the latest version
+        latest = (await res.json()).current;
+        document.getElementById("latest").value = latest.content;
+        document.getElementById("conflict").style.display = "block";
+        showMessage("error", "");
+      } else if (res.status === 503) {
+        showMessage("error", "Server unavailable. Your text was not saved. Try again.");
+      } else {
+        showMessage("error", "Could not save document.");
+      }
+    });
+
+    document.getElementById("load-latest").addEventListener("click", () => {
+      document.getElementById("content").value = latest.content;
+      version = latest.version;
+      latest = null;
+      document.getElementById("conflict").style.display = "none";
+    });
+
+    loadDocument();
+  </script>
+</body>
+</html>

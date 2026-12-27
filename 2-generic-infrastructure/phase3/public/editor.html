@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>CollabDocs - Editor</title>
+  <style>
+    body { font-family: sans-serif; max-width: 700px; margin: 40px auto; padding: 0 16px; }
+    textarea { width: 100%; height: 300px; padding: 8px; box-sizing: border-box; font-size: 1em; }
+    #status { color: green; margin-left: 8px; }
+    #error { color: #b00020; margin-left: 8px; }
+    #live { font-size: 0.6em; margin-left: 8px; vertical-align: middle; color: #b00020; }
+    #live.on { color: green; }
+    #conflict { display: none; }
+    .warning { background: #fff4c2; border: 1px solid #e0c040; padding: 10px; margin: 12px 0; }
+    #latest { background: #f4f4f4; }
+  </style>
+</head>
+<body>
+  <a href="/">&larr; Back to documents</a>
+  <h1><span id="title">Loading...</span><span id="live">Offline</span></h1>
+
+  <label for="content">Your text</label>
+  <textarea id="content" dir="auto"></textarea>
+  <p>
+    <button id="save">Save</button>
+    <span id="status"></span>
+    <span id="error"></span>
+  </p>
+
+  <div id="conflict">
+    <div class="warning">
+      This document was changed by someone else. Your text was NOT saved.
+      Copy what you need, then load the latest version.
+      <button id="load-latest">Load latest version</button>
+    </div>
+    <label for="latest">Latest saved version</label>
+    <textarea id="latest" dir="auto" readonly></textarea>
+  </div>
+
+  <script src="vendor/socket.io.min.js"></script>
+  <script>
+    const id = new URLSearchParams(location.search).get("id");
+    const token = localStorage.getItem("token");
+    if (!token) location.href = "login.html";
+
+    const textarea = document.getElementById("content");
+    // The version this editor last loaded or saved; sent with every save
+    let version = null;
+    // The text as last loaded or saved; if the textarea differs, there are unsaved changes
+    let savedContent = "";
+    // The newest document from a 409 or a broadcast, until the user loads it
+    let latest = null;
+    let saving = false;
+    let autosaveTimer = null;
+
+    function goToLogin() {
+      localStorage.removeItem("token");
+      location.href = "login.html";
+    }
+
+    function hasUnsavedChanges() {
+      return textarea.value !== savedContent;
+    }
+
+    function showMessage(elementId, text) {
+      document.getElementById("status").textContent = "";
+      document.getElementById("error").textContent = "";
+      document.getElementById(elementId).textContent = text;
+    }
+
+    function showConflict(doc) {
+      latest = doc;
+      document.getElementById("latest").value = doc.content;
+      document.getElementById("conflict").style.display = "block";
+      showMessage("error", "");
+    }
+
+    async function loadDocument() {
+      const res = await fetch("/api/documents/" + id, {
+        headers: { Authorization: "Bearer " + token },
+      });
+      if (res.status === 401) return goToLogin();
+      if (!res.ok) {
+        document.getElementById("title").textContent =
+          res.status === 503 ? "Server unavailable" : "Document not found";
+        textarea.disabled = true;
+        document.getElementById("save").disabled = true;
+        return;
+      }
+      const doc = await res.json();
+      document.title = doc.title + " - CollabDocs";
+      document.getElementById("title").textContent = doc.title;
+      textarea.value = doc.content;
+      savedContent = doc.content;
+      version = doc.version;
+      connectRealtime();
+    }
+
+    async function save() {
+      if (saving) return;
+      saving = true;
+      const content = textarea.value;
+      try {
+        const res = await fetch("/api/documents/" + id, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+          body: JSON.stringify({ content, version }),
+        });
+
+        if (res.status === 401) return goToLogin();
+        if (res.ok) {
+          const doc = await res.json();
+          // A broadcast may already have moved us to a newer version
+          if (doc.version > version) version = doc.version;
+          savedContent = content;
+          showMessage("status", "Saved");
+          setTimeout(() => (document.getElementById("status").textContent = ""), 2000);
+        } else if (res.status === 409) {
+          // Someone else saved first: keep the user's text and show the latest version
+          showConflict((await res.json()).current);
+        } else if (res.status === 503) {
+          showMessage("error", "Server unavailable. Your text was not saved. Try again.");
+        } else {
+          showMessage("error", "Could not save document.");
+        }
+      } finally {
+        saving = false;
+      }
+    }
+
+    // Real-time: receive saves made in other sessions of this document
+    function connectRealtime() {
+      const socket = io({ auth: { token }, transports: ["websocket"] });
+      const live = document.getElementById("live");
+
+      socket.on("connect", () => {
+        socket.emit("join", { documentId: id }, (reply) => {
+          if (reply && reply.ok) {
+            live.textContent = "Live";
+            live.className = "on";
+          }
+        });
+      });
+      socket.on("disconnect", () => {
+        live.textContent = "Offline";
+        live.className = "";
+      });
+      socket.on("connect_error", () => {
+        live.textContent = "Offline";
+        live.className = "";
+      });
+
+      socket.on("document_updated", (doc) => {
+        // Our own save, or an older update: nothing to do
+        if (doc.version <= version) return;
+        if (doc.content === textarea.value) {
+          // Same text as ours (e.g. our own save arriving before the response)
+          version = doc.version;
+          savedContent = doc.content;
+        } else if (!hasUnsavedChanges()) {
+          textarea.value = doc.content;
+          savedContent = doc.content;
+          version = doc.version;
+        } else {
+          // We have unsaved text: do not overwrite it, show the conflict bar
+          showConflict(doc);
+        }
+      });
+    }
+
+    // Autosave 2 seconds after the last keystroke (paused while the conflict bar is shown)
+    textarea.addEventListener("input", () => {
+      clearTimeout(autosaveTimer);
+      autosaveTimer = setTimeout(() => {
+        if (latest === null && hasUnsavedChanges()) save();
+      }, 2000);
+    });
+
+    document.getElementById("save").addEventListener("click", save);
+
+    document.getElementById("load-latest").addEventListener("click", () => {
+      textarea.value = latest.content;
+      savedContent = latest.content;
+      version = latest.version;
+      latest = null;
+      document.getElementById("conflict").style.display = "none";
+    });
+
+    if (token) loadDocument();
+  </script>
+</body>
+</html>

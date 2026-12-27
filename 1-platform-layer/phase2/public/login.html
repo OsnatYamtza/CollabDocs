@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>CollabDocs - Log in</title>
+  <style>
+    body { font-family: sans-serif; max-width: 400px; margin: 60px auto; padding: 0 16px; }
+    label { display: block; margin-top: 12px; }
+    input { width: 100%; padding: 6px; box-sizing: border-box; }
+    .buttons { display: flex; gap: 8px; margin-top: 16px; }
+    #error { color: #b00020; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <h1>CollabDocs</h1>
+
+  <form id="auth-form">
+    <label for="email">Email</label>
+    <input id="email" type="email" required>
+    <label for="password">Password (at least 8 characters)</label>
+    <input id="password" type="password" required>
+    <div class="buttons">
+      <button type="submit" data-action="login">Log in</button>
+      <button type="submit" data-action="register">Register</button>
+    </div>
+  </form>
+  <p id="error"></p>
+
+  <script>
+    document.getElementById("auth-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      // e.submitter is the button that was clicked: "login" or "register"
+      const action = e.submitter.dataset.action;
+      const res = await fetch("/api/auth/" + action, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: document.getElementById("email").value,
+          password: document.getElementById("password").value,
+        }),
+      });
+      const body = await res.json();
+      if (!res.ok) {
+        document.getElementById("error").textContent = body.error;
+        return;
+      }
+      localStorage.setItem("token", body.token);
+      location.href = "/";
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CollabDocs - Log in</title>
+  <style>
+    /* Colors used by the whole page */
+    :root { --accent: #4f46e5; --accent-dark: #4338ca; --text: #1f2937; --muted: #5b6472; --border: #d0d5dd; }
+    /* Full purple background with the card in the center */
+    body { margin: 0; min-height: 100vh; box-sizing: border-box; padding: 48px 16px; display: flex; align-items: center; justify-content: center;
+           background: var(--accent); font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); }
+    .wrap { width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 24px; }
+    /* Logo, app name and tagline */
+    .brand { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+    .logo { width: 48px; height: 48px; border-radius: 12px; background: #fff; display: flex; align-items: center; justify-content: center; }
+    h1 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.02em; color: #fff; }
+    .tagline { margin: 0; font-size: 15px; color: #e0e7ff; }
+    /* White card with the form fields */
+    form { background: #fff; border-radius: 16px; box-shadow: 0 12px 32px rgba(16,24,40,0.18); padding: 28px; display: flex; flex-direction: column; gap: 18px; }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    label { font-size: 14px; font-weight: 500; }
+    input { height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; font: inherit; font-size: 15px; }
+    input:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+    .hint { font-size: 13px; color: var(--muted); }
+    /* Buttons: purple "Log in", white "Register" */
+    .buttons { display: flex; flex-direction: column; gap: 10px; }
+    button { height: 44px; border-radius: 8px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+    .primary { border: 0; background: var(--accent); color: #fff; }
+    .primary:hover { background: var(--accent-dark); }
+    .secondary { border: 1px solid var(--border); background: #fff; color: var(--text); font-weight: 500; }
+    .secondary:hover { background: #f9fafb; }
+    /* Error message from the server (hidden while empty) */
+    #error { margin: 0; font-size: 14px; color: #b42318; background: #fef3f2; border-radius: 8px; padding: 10px 12px; }
+    #error:empty { display: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <!-- Logo, app name and tagline -->
+    <div class="brand">
+      <div class="logo">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path><path d="M14 3v5h5"></path><path d="M9 13h6"></path><path d="M9 17h4"></path></svg>
+      </div>
+      <h1>CollabDocs</h1>
+      <p class="tagline">Write together, in real time.</p>
+    </div>
+
+    <!-- Login / register form: email, password, error, two submit buttons -->
+    <form id="auth-form">
+      <div class="field">
+        <label for="email">Email</label>
+        <input id="email" type="email" placeholder="you@example.com" required>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" type="password" required>
+        <span class="hint">At least 8 characters</span>
+      </div>
+      <!-- Error message from the server -->
+      <p id="error"></p>
+      <div class="buttons">
+        <button type="submit" class="primary" data-action="login">Log in</button>
+        <button type="submit" class="secondary" data-action="register">Register</button>
+      </div>
+    </form>
+  </div>
+
+  <script>
+    // Form submit: send email and password to /api/auth/login or /api/auth/register
+    document.getElementById("auth-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      // e.submitter is the button that was clicked: "login" or "register"
+      const action = e.submitter.dataset.action;
+      const res = await fetch("/api/auth/" + action, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: document.getElementById("email").value,
+          password: document.getElementById("password").value,
+        }),
+      });
+      const body = await res.json();
+      // On error show the message; on success store the token in localStorage and open the document list
+      if (!res.ok) {
+        document.getElementById("error").textContent = body.error;
+        return;
+      }
+      localStorage.setItem("token", body.token);
+      location.href = "/";
+    });
+  </script>
+</body>
+</html>

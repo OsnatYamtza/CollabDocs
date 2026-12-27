@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>CollabDocs</title>
+  <style>
+    body { font-family: sans-serif; max-width: 700px; margin: 40px auto; padding: 0 16px; }
+    header { display: flex; justify-content: space-between; align-items: center; }
+    #user { color: #555; margin-right: 8px; }
+    form { display: flex; gap: 8px; margin-bottom: 24px; }
+    input { flex: 1; padding: 6px; }
+    li { margin-bottom: 8px; }
+    .date { color: #777; font-size: 0.85em; margin-left: 8px; }
+    .access { background: #e8eefc; color: #2a4a9a; font-size: 0.75em; padding: 1px 6px; border-radius: 8px; margin-left: 8px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>CollabDocs</h1>
+    <div><span id="user"></span><button id="logout">Log out</button></div>
+  </header>
+
+  <form id="create-form">
+    <input id="title" placeholder="New document title" required>
+    <button type="submit">Create</button>
+  </form>
+
+  <ul id="doc-list"></ul>
+
+  <script>
+    const token = localStorage.getItem("token");
+    if (!token) location.href = "login.html";
+
+    function goToLogin() {
+      localStorage.removeItem("token");
+      location.href = "login.html";
+    }
+
+    // fetch with the token; any 401 sends the user back to the login page
+    async function api(url, options = {}) {
+      options.headers = { ...options.headers, Authorization: "Bearer " + token };
+      const res = await fetch(url, options);
+      if (res.status === 401) goToLogin();
+      return res;
+    }
+
+    async function loadUser() {
+      const res = await api("/api/auth/me");
+      if (res.ok) document.getElementById("user").textContent = (await res.json()).email;
+    }
+
+    async function loadDocuments() {
+      const res = await api("/api/documents");
+      if (!res.ok) return;
+      const docs = await res.json();
+      const list = document.getElementById("doc-list");
+      list.innerHTML = "";
+      if (docs.length === 0) {
+        list.innerHTML = "<li>No documents yet.</li>";
+        return;
+      }
+      for (const doc of docs) {
+        // textContent (not innerHTML) so titles are shown as plain text
+        const li = document.createElement("li");
+        const link = document.createElement("a");
+        link.href = "editor.html?id=" + doc.id;
+        link.textContent = doc.title;
+        const date = document.createElement("span");
+        date.className = "date";
+        date.textContent = new Date(doc.updatedAt).toLocaleString();
+        li.append(link);
+        // Documents shared with me show my access level
+        if (doc.access && doc.access !== "owner") {
+          const access = document.createElement("span");
+          access.className = "access";
+          access.textContent = "shared · " + doc.access;
+          li.append(access);
+        }
+        li.append(date);
+        list.append(li);
+      }
+    }
+
+    document.getElementById("create-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const title = document.getElementById("title").value;
+      const res = await api("/api/documents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title }),
+      });
+      if (!res.ok) {
+        alert("Could not create document");
+        return;
+      }
+      const doc = await res.json();
+      location.href = "editor.html?id=" + doc.id;
+    });
+
+    document.getElementById("logout").addEventListener("click", async () => {
+      await api("/api/auth/logout", { method: "POST" });
+      goToLogin();
+    });
+
+    if (token) {
+      loadUser();
+      loadDocuments();
+    }
+  </script>
+</body>
+</html>

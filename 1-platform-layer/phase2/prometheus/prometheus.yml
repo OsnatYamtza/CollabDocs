@@ -1,0 +1,13 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  # Each instance is scraped directly, not through nginx
+  - job_name: collabdocs
+    metrics_path: /prometheus
+    static_configs:
+      - targets: ["app1:8000", "app2:8000"]

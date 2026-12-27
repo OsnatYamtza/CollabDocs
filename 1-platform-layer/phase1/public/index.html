@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>CollabDocs</title>
+  <style>
+    body { font-family: sans-serif; max-width: 700px; margin: 40px auto; padding: 0 16px; }
+    form { display: flex; gap: 8px; margin-bottom: 24px; }
+    input { flex: 1; padding: 6px; }
+    li { margin-bottom: 8px; }
+    .date { color: #777; font-size: 0.85em; margin-left: 8px; }
+  </style>
+</head>
+<body>
+  <h1>CollabDocs</h1>
+
+  <form id="create-form">
+    <input id="title" placeholder="New document title" required>
+    <button type="submit">Create</button>
+  </form>
+
+  <ul id="doc-list"></ul>
+
+  <script>
+    async function loadDocuments() {
+      const res = await fetch("/api/documents");
+      const docs = await res.json();
+      const list = document.getElementById("doc-list");
+      list.innerHTML = "";
+      if (docs.length === 0) {
+        list.innerHTML = "<li>No documents yet.</li>";
+        return;
+      }
+      for (const doc of docs) {
+        // textContent (not innerHTML) so titles are shown as plain text
+        const li = document.createElement("li");
+        const link = document.createElement("a");
+        link.href = "editor.html?id=" + doc.id;
+        link.textContent = doc.title;
+        const date = document.createElement("span");
+        date.className = "date";
+        date.textContent = new Date(doc.updatedAt).toLocaleString();
+        li.append(link, date);
+        list.append(li);
+      }
+    }
+
+    document.getElementById("create-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const title = document.getElementById("title").value;
+      const res = await fetch("/api/documents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title }),
+      });
+      if (!res.ok) {
+        alert("Could not create document");
+        return;
+      }
+      const doc = await res.json();
+      location.href = "editor.html?id=" + doc.id;
+    });
+
+    loadDocuments();
+  </script>
+</body>
+</html>

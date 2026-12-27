@@ -1,0 +1,13 @@
+groups:
+  - name: collabdocs
+    rules:
+      # NFR3: a 5xx rate of at least 1% over 1 minute
+      - alert: High5xxRate
+        expr: |
+          sum(rate(http_requests_total{status=~"5.."}[1m]))
+            / sum(rate(http_requests_total[1m])) >= 0.01
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "5xx error rate is at least 1% over the last minute"

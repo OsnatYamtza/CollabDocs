@@ -1,0 +1,78 @@
+services:
+  nginx:
+    image: nginx:1.27
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - app1
+      - app2
+    restart: always
+
+  app1:
+    build: .
+    environment:
+      INSTANCE_NAME: app1
+      DATABASE_URL: postgresql://collabdocs:collabdocs@postgres:5432/collabdocs
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: always
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  app2:
+    build: .
+    environment:
+      INSTANCE_NAME: app2
+      DATABASE_URL: postgresql://collabdocs:collabdocs@postgres:5432/collabdocs
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: always
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: collabdocs
+      POSTGRES_PASSWORD: collabdocs
+      POSTGRES_DB: collabdocs
+    volumes:
+      # Documents live in this named volume, so they survive container recreation
+      - pgdata:/var/lib/postgresql/data
+      # Runs once, on first start with an empty volume
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    restart: always
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U collabdocs -d collabdocs"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Test runners: only started with --profile test
+  tests:
+    build: ./tests
+    profiles: ["test"]
+    environment:
+      BASE_URL: http://nginx
+
+  load:
+    image: grafana/k6:0.54.0
+    profiles: ["test"]
+    volumes:
+      - ./tests/load.js:/scripts/load.js:ro
+    environment:
+      BASE_URL: http://nginx
+    command: run /scripts/load.js
+
+volumes:
+  pgdata:

@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CollabDocs</title>
+  <style>
+    /* Colors used by the whole page */
+    :root { --accent: #4f46e5; --accent-dark: #4338ca; --text: #1f2937; --muted: #5b6472; --border: #d0d5dd; --line: #eef0f3; }
+    body { margin: 0; background: #eef0fb; font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); }
+    /* Purple header: logo, app name, logged-in email, logout button */
+    header { background: var(--accent); }
+    .bar { max-width: 960px; margin: 0 auto; padding: 14px 16px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .logo { width: 32px; height: 32px; border-radius: 8px; background: #fff; display: flex; align-items: center; justify-content: center; }
+    .brand span { font-size: 18px; font-weight: 700; color: #fff; }
+    .account { display: flex; align-items: center; gap: 12px; }
+    #user { font-size: 14px; color: #e0e7ff; }
+    #logout { height: 40px; padding: 0 16px; border: 1px solid rgba(255,255,255,0.6); border-radius: 8px; background: transparent; color: #fff; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+    #logout:hover { background: rgba(255,255,255,0.12); }
+    /* Main area: title, create card, document list */
+    main { max-width: 960px; margin: 0 auto; padding: 40px 16px 64px; display: flex; flex-direction: column; gap: 24px; }
+    h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
+    /* Create card */
+    form { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; padding: 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+    .field { flex: 999 1 280px; display: flex; flex-direction: column; gap: 6px; }
+    label { font-size: 14px; font-weight: 500; }
+    input { height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; font: inherit; font-size: 15px; }
+    input:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+    form button { flex: 1 1 auto; height: 44px; padding: 0 20px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+    form button:hover { background: var(--accent-dark); }
+    /* Document list (rows are built by the script) */
+    #doc-list { list-style: none; margin: 0; padding: 0; background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; overflow: hidden; }
+    #doc-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 14px 20px; border-bottom: 1px solid var(--line); color: var(--muted); }
+    #doc-list li:last-child { border-bottom: 0; }
+    #doc-list li:hover { background: #f8f9ff; }
+    /* Title link with a colored document tile before it (color changes per row) */
+    #doc-list a { flex: 1 1 200px; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 44px; color: var(--text); font-size: 15px; font-weight: 600; text-decoration: none; }
+    #doc-list a::before { content: ""; width: 40px; height: 40px; flex: none; border-radius: 10px; background: #eef2ff; box-shadow: inset 0 0 0 10px #eef2ff, inset 0 0 0 40px #4338ca; }
+    #doc-list li:nth-child(4n+2) a::before { background: #fdf2fa; box-shadow: inset 0 0 0 10px #fdf2fa, inset 0 0 0 40px #c11574; }
+    #doc-list li:nth-child(4n+3) a::before { background: #ecfdf3; box-shadow: inset 0 0 0 10px #ecfdf3, inset 0 0 0 40px #067647; }
+    #doc-list li:nth-child(4n+4) a::before { background: #fff6ed; box-shadow: inset 0 0 0 10px #fff6ed, inset 0 0 0 40px #c4320a; }
+    #doc-list a:hover { color: var(--accent-dark); }
+    /* Shared-access badge and last-updated date */
+    .access { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: #ecfdf3; color: #067647; }
+    .date { font-size: 13px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <!-- Header: app name, logged-in email, logout button -->
+  <header>
+    <div class="bar">
+      <div class="brand">
+        <div class="logo">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path><path d="M14 3v5h5"></path></svg>
+        </div>
+        <span>CollabDocs</span>
+      </div>
+      <div class="account"><span id="user"></span><button id="logout">Log out</button></div>
+    </div>
+  </header>
+
+  <main>
+    <h1>My documents</h1>
+
+    <!-- Form to create a new document -->
+    <form id="create-form">
+      <div class="field">
+        <label for="title">New document</label>
+        <input id="title" placeholder="Document title" required>
+      </div>
+      <button type="submit">+ Create</button>
+    </form>
+
+    <!-- List of my documents (filled by the script) -->
+    <ul id="doc-list"></ul>
+  </main>
+
+  <script>
+    // Read the token from localStorage; without it go to the login page
+    const token = localStorage.getItem("token");
+    if (!token) location.href = "login.html";
+
+    // Clear the token and go to the login page
+    function goToLogin() {
+      localStorage.removeItem("token");
+      location.href = "login.html";
+    }
+
+    // fetch with the token; any 401 sends the user back to the login page
+    async function api(url, options = {}) {
+      options.headers = { ...options.headers, Authorization: "Bearer " + token };
+      const res = await fetch(url, options);
+      if (res.status === 401) goToLogin();
+      return res;
+    }
+
+    // Show the logged-in user's email in the header
+    async function loadUser() {
+      const res = await api("/api/auth/me");
+      if (res.ok) document.getElementById("user").textContent = (await res.json()).email;
+    }
+
+    // Load my documents and build the list with links to the editor
+    async function loadDocuments() {
+      const res = await api("/api/documents");
+      if (!res.ok) return;
+      const docs = await res.json();
+      const list = document.getElementById("doc-list");
+      list.innerHTML = "";
+      if (docs.length === 0) {
+        list.innerHTML = "<li>No documents yet.</li>";
+        return;
+      }
+      for (const doc of docs) {
+        // textContent (not innerHTML) so titles are shown as plain text
+        const li = document.createElement("li");
+        const link = document.createElement("a");
+        link.href = "editor.html?id=" + doc.id;
+        link.textContent = doc.title;
+        const date = document.createElement("span");
+        date.className = "date";
+        date.textContent = new Date(doc.updatedAt).toLocaleString();
+        li.append(link);
+        // Documents shared with me show my access level
+        if (doc.access && doc.access !== "owner") {
+          const access = document.createElement("span");
+          access.className = "access";
+          access.textContent = "shared · " + doc.access;
+          li.append(access);
+        }
+        li.append(date);
+        list.append(li);
+      }
+    }
+
+    // Create form: POST a new document, then open it in the editor
+    document.getElementById("create-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const title = document.getElementById("title").value;
+      const res = await api("/api/documents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title }),
+      });
+      if (!res.ok) {
+        alert("Could not create document");
+        return;
+      }
+      const doc = await res.json();
+      location.href = "editor.html?id=" + doc.id;
+    });
+
+    // Logout: tell the server, then clear the token and go to login
+    document.getElementById("logout").addEventListener("click", async () => {
+      await api("/api/auth/logout", { method: "POST" });
+      goToLogin();
+    });
+
+    // Start: load the user and the document list
+    if (token) {
+      loadUser();
+      loadDocuments();
+    }
+  </script>
+</body>
+</html>

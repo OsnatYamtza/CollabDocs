@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CollabDocs - Editor</title>
+  <style>
+    /* Colors used by the whole page */
+    :root { --accent: #4f46e5; --accent-dark: #4338ca; --text: #1f2937; --muted: #5b6472; --border: #d0d5dd; --line: #eef0f3; }
+    body { margin: 0; background: #eef0fb; font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); }
+    button { font: inherit; cursor: pointer; }
+    /* Purple header: back link, title, Live/Offline, save status, Save button */
+    header { background: var(--accent); }
+    .bar { max-width: 1180px; margin: 0 auto; padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+    .left, .right { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; min-width: 0; }
+    .back { display: flex; align-items: center; gap: 6px; min-height: 44px; font-size: 14px; font-weight: 500; color: #e0e7ff; text-decoration: none; }
+    .back:hover { color: #fff; }
+    h1 { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 20px; font-weight: 700; color: #fff; }
+    /* Live/Offline pill: red when offline, green when live */
+    #live { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: #fef3f2; color: #b42318; }
+    #live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #f04438; }
+    #live.on { background: #ecfdf3; color: #067647; }
+    #live.on::before { background: #12b76a; }
+    /* Save status and error (hidden while empty) */
+    #status { font-size: 13px; color: #e0e7ff; }
+    #error { font-size: 13px; font-weight: 500; color: #b42318; background: #fef3f2; border-radius: 8px; padding: 6px 10px; }
+    #status:empty, #error:empty { display: none; }
+    #save { height: 44px; padding: 0 20px; border: 0; border-radius: 8px; background: #fff; color: var(--accent); font-size: 15px; font-weight: 600; }
+    #save:hover { background: #eef2ff; }
+    #save:disabled { opacity: 0.6; cursor: default; }
+    /* Two columns: editor on the left, Share and History on the right */
+    main { max-width: 1180px; margin: 0 auto; padding: 28px 16px 64px; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+    .editor-col { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+    aside { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+    .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; box-shadow: 0 1px 3px rgba(16,24,40,0.05); }
+    /* Hidden label, still read by screen readers */
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    /* Main text area */
+    .paper { padding: 8px; }
+    #content { width: 100%; min-height: 560px; box-sizing: border-box; border: 0; resize: vertical; padding: 24px 28px; font: inherit; font-size: 16px; line-height: 1.7; color: var(--text); outline: none; background: transparent; }
+    /* Viewer note (hidden by default) */
+    #readonly-note { display: none; margin: 0; padding: 12px 16px; border-radius: 12px; background: #eef2ff; color: #3730a3; font-size: 14px; }
+    /* Conflict bar (hidden until a conflict) */
+    #conflict { display: none; }
+    .warning { background: #fffaeb; border: 1px solid #fedf89; border-radius: 12px; padding: 14px 16px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 14px; color: #7a2e0e; }
+    .warning span { flex: 1 1 260px; }
+    #load-latest { height: 44px; padding: 0 16px; border: 1px solid #fec84b; border-radius: 8px; background: #fff; font-size: 14px; font-weight: 600; color: #7a2e0e; }
+    .conflict-label { display: block; margin: 12px 0 6px; font-size: 14px; font-weight: 500; }
+    #latest, #version-content { width: 100%; box-sizing: border-box; border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px; font: inherit; font-size: 14px; line-height: 1.6; background: #f8f9fb; color: var(--text); resize: vertical; }
+    #latest { min-height: 160px; }
+    #version-content { min-height: 140px; }
+    /* Share and History cards */
+    aside section { padding: 20px; }
+    aside section > * + * { margin-top: 14px; }
+    h3 { margin: 0; font-size: 16px; font-weight: 600; }
+    #share-panel { display: none; }
+    #share-form { display: flex; flex-wrap: wrap; gap: 8px; }
+    #share-email { flex: 999 1 160px; min-width: 0; height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; font: inherit; font-size: 14px; }
+    #share-access { flex: 1 1 auto; height: 44px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: #fff; font: inherit; font-size: 14px; }
+    #share-email:focus, #share-access:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+    #share-form button { flex: 1 1 100%; height: 44px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font-size: 14px; font-weight: 600; }
+    #share-form button:hover { background: var(--accent-dark); }
+    #share-error { flex: 1 1 100%; font-size: 13px; color: #b42318; }
+    #share-error:empty { display: none; }
+    /* Lists built by the script: collaborators and versions */
+    section ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+    section li { border-top: 1px solid var(--line); padding: 10px 0; font-size: 14px; }
+    /* Collaborator row with a colored circle (color changes per row) and a Remove button */
+    #collaborators li { display: flex; align-items: center; gap: 10px; word-break: break-all; }
+    #collaborators li::before { content: ""; width: 28px; height: 28px; flex: none; border-radius: 50%; background: #4f46e5; }
+    #collaborators li:nth-child(3n+2)::before { background: #dd2590; }
+    #collaborators li:nth-child(3n+3)::before { background: #067647; }
+    #collaborators button { margin-left: auto; flex: none; height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: #fff; font-size: 13px; color: var(--text); }
+    #collaborators button:hover { border-color: #f04438; color: #b42318; }
+    /* Version row: purple "Version N" chip, then who and when */
+    #versions a { display: inline-block; margin-right: 6px; font-size: 13px; font-weight: 700; color: #3730a3; background: #eef2ff; border-radius: 6px; padding: 2px 8px; text-decoration: none; }
+    #versions a:hover { background: #e0e7ff; }
+    .muted { color: var(--muted); font-size: 13px; }
+    /* Version preview with the Restore button (hidden by default) */
+    #version-view { display: none; border-top: 1px solid var(--line); padding-top: 12px; }
+    #version-view p { margin: 0 0 10px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    #restore { height: 40px; padding: 0 14px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font-size: 14px; font-weight: 600; }
+    #restore:hover { background: var(--accent-dark); }
+  </style>
+</head>
+<body>
+  <!-- Header: back link, title with Live/Offline, save status and Save button -->
+  <header>
+    <div class="bar">
+      <div class="left">
+        <a class="back" href="/">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
+          Documents
+        </a>
+        <h1><span id="title">Loading...</span><span id="live">Offline</span></h1>
+      </div>
+      <div class="right">
+        <span id="status"></span>
+        <span id="error"></span>
+        <button id="save">Save</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="editor-col">
+      <!-- Viewer note -->
+      <p id="readonly-note">You can view this document but not edit it.</p>
+
+      <!-- Conflict bar: shown on a 409 or a newer broadcast, with the latest saved text -->
+      <div id="conflict">
+        <div class="warning">
+          <span>This document was changed by someone else. Your text was NOT saved.
+          Copy what you need, then load the latest version.</span>
+          <button id="load-latest">Load latest version</button>
+        </div>
+        <label class="conflict-label" for="latest">Latest saved version</label>
+        <textarea id="latest" dir="auto" readonly></textarea>
+      </div>
+
+      <!-- Editor text area -->
+      <div class="card paper">
+        <label class="sr-only" for="content">Your text</label>
+        <textarea id="content" dir="auto"></textarea>
+      </div>
+    </div>
+
+    <aside>
+      <!-- Sharing panel (owner only): add collaborators and list them -->
+      <section id="share-panel" class="card">
+        <h3>Share</h3>
+        <form id="share-form">
+          <input id="share-email" type="email" placeholder="Email" required>
+          <select id="share-access">
+            <option value="editor">Editor</option>
+            <option value="viewer">Viewer</option>
+          </select>
+          <button type="submit">Share</button>
+          <span id="share-error" class="muted"></span>
+        </form>
+        <ul id="collaborators"></ul>
+      </section>
+
+      <!-- Versions panel: history list and preview of a selected version -->
+      <section class="card">
+        <h3>History</h3>
+        <ul id="versions"></ul>
+        <div id="version-view">
+          <p><strong id="version-label"></strong> <button id="restore">Restore this version</button></p>
+          <textarea id="version-content" dir="auto" readonly></textarea>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <!-- Socket.IO client for real-time updates -->
+  <script src="vendor/socket.io.min.js"></script>
+  <script>
+    // Document id from the URL; token from localStorage (no token: go to login)
+    const id = new URLSearchParams(location.search).get("id");
+    const token = localStorage.getItem("token");
+    if (!token) location.href = "login.html";
+
+    const textarea = document.getElementById("content");
+    // The version this editor last loaded or saved; sent with every save
+    let version = null;
+    // The text as last loaded or saved; if the textarea differs, there are unsaved changes
+    let savedContent = "";
+    // The newest document from a 409 or a broadcast, until the user loads it
+    let latest = null;
+    let saving = false;
+    // This user's access level: owner, editor, or viewer
+    let access = null;
+    let autosaveTimer = null;
+
+    // Clear the token and go to the login page
+    function goToLogin() {
+      localStorage.removeItem("token");
+      location.href = "login.html";
+    }
+
+    // True if the textarea differs from the last saved text
+    function hasUnsavedChanges() {
+      return textarea.value !== savedContent;
+    }
+
+    // Show text in the status or error area (clears both first)
+    function showMessage(elementId, text) {
+      document.getElementById("status").textContent = "";
+      document.getElementById("error").textContent = "";
+      document.getElementById(elementId).textContent = text;
+    }
+
+    // Show the conflict bar with the latest saved version
+    function showConflict(doc) {
+      latest = doc;
+      document.getElementById("latest").value = doc.content;
+      document.getElementById("conflict").style.display = "block";
+      showMessage("error", "");
+    }
+
+    // Load the document, set up the editor by access level, then load history and connect real-time
+    async function loadDocument() {
+      const res = await fetch("/api/documents/" + id, {
+        headers: { Authorization: "Bearer " + token },
+      });
+      if (res.status === 401) return goToLogin();
+      // Error: show why and disable editing
+      if (!res.ok) {
+        document.getElementById("title").textContent =
+          res.status === 503 ? "Server unavailable" : "Document not found";
+        textarea.disabled = true;
+        document.getElementById("save").disabled = true;
+        return;
+      }
+      const doc = await res.json();
+      document.title = doc.title + " - CollabDocs";
+      document.getElementById("title").textContent = doc.title;
+      textarea.value = doc.content;
+      savedContent = doc.content;
+      version = doc.version;
+      access = doc.access;
+      if (access === "viewer") {
+        // Viewers see live updates but cannot type or save
+        textarea.readOnly = true;
+        document.getElementById("save").style.display = "none";
+        document.getElementById("readonly-note").style.display = "block";
+      }
+      // Owner: show the sharing panel and load collaborators
+      if (access === "owner") {
+        document.getElementById("share-panel").style.display = "block";
+        loadCollaborators();
+      }
+      loadVersions();
+      connectRealtime();
+    }
+
+    // --- Sharing (owner only) ---
+
+    // fetch with the token; any 401 sends the user back to the login page
+    async function api(url, options = {}) {
+      options.headers = { ...options.headers, Authorization: "Bearer " + token };
+      const res = await fetch(url, options);
+      if (res.status === 401) goToLogin();
+      return res;
+    }
+
+    // Load the collaborators list from the server
+    async function loadCollaborators() {
+      const res = await api("/api/documents/" + id + "/collaborators");
+      if (res.ok) showCollaborators(await res.json());
+    }
+
+    // Show each collaborator with a Remove button
+    function showCollaborators(body) {
+      const list = document.getElementById("collaborators");
+      list.innerHTML = "";
+      for (const c of body.collaborators) {
+        const li = document.createElement("li");
+        li.textContent = c.email + " (" + c.access + ") ";
+        const remove = document.createElement("button");
+        remove.textContent = "Remove";
+        // Remove: DELETE this collaborator, then reload the list
+        remove.addEventListener("click", async () => {
+          const res = await api("/api/documents/" + id + "/collaborators/" + c.userId, { method: "DELETE" });
+          if (res.ok) loadCollaborators();
+        });
+        li.append(remove);
+        list.append(li);
+      }
+    }
+
+    // Share form: add or update a collaborator by email with editor or viewer access
+    document.getElementById("share-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const res = await api("/api/documents/" + id + "/collaborators", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: document.getElementById("share-email").value,
+          access: document.getElementById("share-access").value,
+        }),
+      });
+      const body = await res.json();
+      document.getElementById("share-error").textContent = res.ok ? "" : body.error;
+      if (res.ok) {
+        document.getElementById("share-email").value = "";
+        showCollaborators(body);
+      }
+    });
+
+    // --- Version history ---
+
+    // Version number currently shown in the preview
+    let selectedVersion = null;
+
+    // Load the version list; each item opens a preview of that version
+    async function loadVersions() {
+      const res = await api("/api/documents/" + id + "/versions");
+      if (!res.ok) return;
+      const list = document.getElementById("versions");
+      list.innerHTML = "";
+      for (const v of await res.json()) {
+        const li = document.createElement("li");
+        const link = document.createElement("a");
+        link.href = "#";
+        link.textContent = "Version " + v.number;
+        link.addEventListener("click", (e) => { e.preventDefault(); showVersion(v.number); });
+        const info = document.createElement("span");
+        info.className = "muted";
+        info.textContent = " " + (v.savedBy.email || "unknown") + ", " + new Date(v.savedAt).toLocaleString() +
+          (v.restoredFrom ? " (restored from version " + v.restoredFrom + ")" : "");
+        li.append(link, info);
+        list.append(li);
+      }
+    }
+
+    // Show one version's content; viewers do not see the Restore button
+    async function showVersion(number) {
+      const res = await api("/api/documents/" + id + "/versions/" + number);
+      if (!res.ok) return;
+      const v = await res.json();
+      selectedVersion = v.number;
+      document.getElementById("version-label").textContent = "Version " + v.number;
+      document.getElementById("version-content").value = v.content;
+      document.getElementById("restore").style.display = access === "viewer" ? "none" : "inline";
+      document.getElementById("version-view").style.display = "block";
+    }
+
+    // Restore: save the selected version as a new version; 409 shows the conflict bar
+    document.getElementById("restore").addEventListener("click", async () => {
+      if (hasUnsavedChanges() && !confirm("You have unsaved text. Restore anyway?")) return;
+      const res = await api("/api/documents/" + id + "/versions/" + selectedVersion + "/restore", { method: "POST" });
+      if (res.ok) {
+        const doc = await res.json();
+        textarea.value = doc.content;
+        savedContent = doc.content;
+        version = doc.version;
+        document.getElementById("version-view").style.display = "none";
+        showMessage("status", "Restored as version " + doc.version);
+        loadVersions();
+      } else if (res.status === 409) {
+        showConflict((await res.json()).details.current);
+      } else {
+        showMessage("error", "Could not restore.");
+      }
+    });
+
+    // Save: PUT /api/documents/<id> with {content, version}; handles success, 409 and 503
+    async function save() {
+      // Skip if a save is already running
+      if (saving) return;
+      saving = true;
+      const content = textarea.value;
+      try {
+        const res = await fetch("/api/documents/" + id, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+          body: JSON.stringify({ content, version }),
+        });
+
+        if (res.status === 401) return goToLogin();
+        if (res.ok) {
+          const doc = await res.json();
+          // A broadcast may already have moved us to a newer version
+          if (doc.version > version) version = doc.version;
+          savedContent = content;
+          loadVersions();
+          showMessage("status", "Saved");
+          setTimeout(() => (document.getElementById("status").textContent = ""), 2000);
+        } else if (res.status === 409) {
+          // Someone else saved first: keep the user's text and show the latest version
+          showConflict((await res.json()).details.current);
+        } else if (res.status === 503) {
+          showMessage("error", "Server unavailable. Your text was not saved. Try again.");
+        } else {
+          showMessage("error", "Could not save document.");
+        }
+      } finally {
+        saving = false;
+      }
+    }
+
+    // Real-time: receive saves made in other sessions of this document
+    function connectRealtime() {
+      const socket = io({ auth: { token }, transports: ["websocket"] });
+      const live = document.getElementById("live");
+
+      // On connect: join this document's room and show Live
+      socket.on("connect", () => {
+        socket.emit("join", { documentId: id }, (reply) => {
+          if (reply && reply.ok) {
+            live.textContent = "Live";
+            live.className = "on";
+          }
+        });
+      });
+      // Lost connection or failed to connect: show Offline
+      socket.on("disconnect", () => {
+        live.textContent = "Offline";
+        live.className = "";
+      });
+      socket.on("connect_error", () => {
+        live.textContent = "Offline";
+        live.className = "";
+      });
+
+      // Another session saved ("document_updated"): update the text, or show the conflict bar
+      socket.on("document_updated", (doc) => {
+        // Our own save, or an older update: nothing to do
+        if (doc.version <= version) return;
+        loadVersions();
+        if (doc.content === textarea.value) {
+          // Same text as ours (e.g. our own save arriving before the response)
+          version = doc.version;
+          savedContent = doc.content;
+        } else if (!hasUnsavedChanges()) {
+          textarea.value = doc.content;
+          savedContent = doc.content;
+          version = doc.version;
+        } else {
+          // We have unsaved text: do not overwrite it, show the conflict bar
+          showConflict(doc);
+        }
+      });
+    }
+
+    // Autosave 2 seconds after the last keystroke (paused while the conflict bar is shown)
+    textarea.addEventListener("input", () => {
+      clearTimeout(autosaveTimer);
+      autosaveTimer = setTimeout(() => {
+        if (access !== "viewer" && latest === null && hasUnsavedChanges()) save();
+      }, 2000);
+    });
+
+    // Save button: save now
+    document.getElementById("save").addEventListener("click", save);
+
+    // Load latest: replace our text with the latest version and hide the conflict bar
+    document.getElementById("load-latest").addEventListener("click", () => {
+      textarea.value = latest.content;
+      savedContent = latest.content;
+      version = latest.version;
+      latest = null;
+      document.getElementById("conflict").style.display = "none";
+    });
+
+    // Start: load the document
+    if (token) loadDocument();
+  </script>
+</body>
+</html>
